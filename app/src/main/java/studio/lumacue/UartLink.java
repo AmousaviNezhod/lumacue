@@ -5,7 +5,7 @@ import android.bluetooth.*;
 import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
-import java.util.UUID;
+
 
 /** One link, one outstanding GATT request. Android permission checks are in MainActivity. */
 @SuppressLint("MissingPermission")
@@ -23,11 +23,17 @@ final class UartLink extends BluetoothGattCallback {
     private final boolean inspectOnly;
     private BluetoothGatt link;
     private BluetoothGattCharacteristic rx;
-    private boolean ready;
+    private boolean ready, sendOnly;
+    private final boolean allowSnl;
+    boolean sendOnly(){return sendOnly;}
     private int timeoutId;
-    private final String reconnect = "چراغ را روشن کن، اتصال NANLINK را ببند و دوباره تلاش کن.";
+    private final String reconnect = "Turn on the light, close other control apps and try again.";
 
     UartLink(Handler main, Events events, boolean inspectOnly) {
+        this(main,events,inspectOnly,false);
+    }
+    UartLink(Handler main, Events events, boolean inspectOnly,boolean allowSnl) {
+        this.allowSnl=allowSnl;
         this.main = main;
         this.events = events;
         this.inspectOnly = inspectOnly;
@@ -35,14 +41,14 @@ final class UartLink extends BluetoothGattCallback {
     void open(Context context, BluetoothDevice device) {
         try {
             link = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE);
-            if (link == null) { end("اتصال بلوتوث آغاز نشد."); return; }
+            if (link == null) { end("Bluetooth could not start a connection."); return; }
             deadline(15000);
         } catch (RuntimeException e) { problem(e); }
     }
     private void deadline(int ms) {
         int id = ++timeoutId;
         main.postDelayed(() -> {
-            if (id == timeoutId && link != null) end("زمان اتصال تمام شد. " + reconnect);
+            if (id == timeoutId && link != null) end("Connection timed out. " + reconnect);
         }, ms);
     }
     void close() {
@@ -61,7 +67,7 @@ final class UartLink extends BluetoothGattCallback {
     }
     private void problem(RuntimeException e) {
         events.trace("Bluetooth: " + e.getClass().getSimpleName());
-        end("بلوتوث و مجوز دستگاه‌های نزدیک را بررسی کن.");
+        end("Check Bluetooth and Nearby devices permissions.");
     }
     private void dispatch(BluetoothGatt source, Runnable action) {
         main.post(() -> {
@@ -73,18 +79,18 @@ final class UartLink extends BluetoothGattCallback {
         dispatch(g, () -> {
             events.trace("Connection state " + next + " / status " + status);
             if (status != 0 || next == BluetoothProfile.STATE_DISCONNECTED) {
-                end("ارتباط با دستگاه قطع شد. " + reconnect);
+                end("Device disconnected. " + reconnect);
             } else if (next == BluetoothProfile.STATE_CONNECTED && !ready) {
-                events.progress("بررسی سرویس‌های بلوتوث…");
+                events.progress("Checking Bluetooth services…");
                 deadline(12000);
-                if (!g.discoverServices()) end("فهرست سرویس‌ها دریافت نشد.");
+                if (!g.discoverServices()) end("Could not request the service list.");
             }
         });
     }
     @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
         dispatch(g, () -> {
             if (ready) return;
-            if (status != 0) { events.trace("Discover error " + status); end("بررسی سرویس‌ها ناموفق بود."); return; }
+            if (status != 0) { events.trace("Discover error " + status); end("Service discovery failed."); return; }
             for (BluetoothGattService svc : g.getServices()) {
                 events.trace("Service " + svc.getUuid());
                 for (BluetoothGattCharacteristic c : svc.getCharacteristics()) {
@@ -93,9 +99,24 @@ final class UartLink extends BluetoothGattCallback {
             }
             BluetoothGattService profile = g.getService(Pavo.SERVICE);
             if (profile == null) {
+                BluetoothGattService snl = g.getService(Profiles.SNL);
+                if (snl!=null) {
+                    rx=snl.getCharacteristic(Profiles.SNL_CONTROL);
+                    if(inspectOnly || !allowSnl || rx==null ||
+                            (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)==0) {
+                        end("NEEWER service detected. Live control requires a supported SNL model name and a compatible write channel. No controls sent.");
+                        return;
+                    }
+                    sendOnly=true;
+                    ready=true;
+                    timeoutId++;
+                    events.trace("Legacy SNL / send only");
+                    events.available();
+                    return;
+                }
                 boolean mesh = g.getService(Pavo.PROVISION) != null || g.getService(Pavo.PROXY) != null;
-                end(mesh ? "این دستگاه سرویس Mesh دارد. نسخهٔ فعلی فقط از پروفایل UART پشتیبانی می‌کند. هیچ فرمانی ارسال نشد."
-                        : "سرویس UART مورد انتظار پیدا نشد. این نسخه با پروفایل این دستگاه سازگار نیست. هیچ فرمانی ارسال نشد.");
+                end(mesh ? "Bluetooth Mesh detected. This version can inspect Mesh services only. No lighting commands were sent."
+                        : "No compatible control service was found. You can copy the service list from the report.");
                 return;
             }
             BluetoothGattCharacteristic tx = profile.getCharacteristic(Pavo.TX);
@@ -105,17 +126,17 @@ final class UartLink extends BluetoothGattCallback {
                             BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) == 0
                     || (tx.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) == 0
                     || tx.getDescriptor(Pavo.CCCD) == null) {
-                end("سرویس UART پیدا شد ولی کانال ارسال یا دریافت سازگار نیست. هیچ فرمانی ارسال نشد.");
+                end("The UART service does not have the expected control and notification channels. No commands were sent.");
                 return;
             }
             if (inspectOnly) {
-                end("سرویس و کانال‌های UART پیدا شدند. سازگاری فرمان‌ها هنوز مشخص نیست. در حالت بررسی، هیچ فرمانی ارسال نشد.");
+                end("Compatible UART channels found. Inspection is complete. Choose Connect to check for a valid light response.");
                 return;
             }
-            events.progress("فعال کردن دریافت پاسخ چراغ…");
+            events.progress("Enabling light feedback…");
             deadline(7000);
             if (!g.setCharacteristicNotification(tx, true) || !subscribe(g, tx.getDescriptor(Pavo.CCCD)))
-                end("امکان دریافت پاسخ چراغ وجود ندارد.");
+                end("Could not subscribe to light updates.");
         });
     }
     @SuppressWarnings("deprecation")
@@ -127,7 +148,7 @@ final class UartLink extends BluetoothGattCallback {
     @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
         dispatch(g, () -> {
             if (!Pavo.CCCD.equals(d.getUuid()) || ready) return;
-            if (status != 0) { events.trace("Notify status " + status); end("چراغ اعلان پاسخ را فعال نکرد."); return; }
+            if (status != 0) { events.trace("Notify status " + status); end("The device did not enable notifications."); return; }
             ready = true;
             timeoutId++;
             events.trace("UART notifications enabled");
@@ -136,8 +157,8 @@ final class UartLink extends BluetoothGattCallback {
     }
     @SuppressWarnings("deprecation")
     boolean send(byte[] frame) {
-        if (link == null || !ready || inspectOnly || frame.length != 17) return false;
-        int type = (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+        if (link == null || !ready || inspectOnly || frame.length != (sendOnly?5:17)) return false;
+        int type = !sendOnly && (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
                 ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
         try {
@@ -150,7 +171,8 @@ final class UartLink extends BluetoothGattCallback {
         }
     }
     @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
-        if (Pavo.RX.equals(c.getUuid())) dispatch(g, () -> {
+        dispatch(g, () -> {
+            if (c!=rx || !ready) return;
             if (status != 0) events.trace("Write status " + status);
             events.written(status == 0);
         });
@@ -166,6 +188,6 @@ final class UartLink extends BluetoothGattCallback {
         onCharacteristicChanged(g, c, c.getValue());
     }
     @Override public void onServiceChanged(BluetoothGatt g) {
-        dispatch(g, () -> end("سرویس‌های دستگاه عوض شدند. دوباره وصل شو."));
+        dispatch(g, () -> end("Device services changed. Reconnect to check compatibility."));
     }
 }

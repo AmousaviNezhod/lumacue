@@ -5,7 +5,7 @@ import static studio.lumacue.Pavo.*;
 import static studio.lumacue.ControlSession.State.*;
 
 public final class SessionTest {
-    private static int assertions;
+    static int assertions;
     static void ok(boolean b) {
         assertions++;
         if(!b)throw new AssertionError("Failure at check "+assertions);
@@ -75,6 +75,13 @@ public final class SessionTest {
             ok(!busy);
             if(reject)return false;
             busy=true;
+            if (b.length==5) {
+                ok(s.sendOnly() && b[0]==0x78 && b[2]==1 && (byte)(b[0]+b[1]+b[2]+b[3])==b[4]);
+                int n=(b[1]&255)==0x83?(b[3]&255)*100:b[3]&255;
+                writes.add(n);
+                if(!noAck) after(delay,()->{busy=false; s.written(true);});
+                return true;
+            }
             int seq=b[5]&255,p=b[8]&255;
             if(b[6]==1) {
                 reads++;

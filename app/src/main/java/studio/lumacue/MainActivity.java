@@ -26,6 +26,11 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
     private LinearLayout results;
     private TextView scanStatus, scanButton, filterButton;
     private boolean all, home, demo, active;
+    private String selected="";
+    private String query="";
+    private int demoKind;
+    private boolean scanVisible;
+    private final Map<String,LinearLayout> cards=new HashMap<>();
     private UartLink link;
     private ControlSession session;
     private Console console;
@@ -38,62 +43,63 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
     }
     private void landing() {
         release();
-        home=true;
+        home=true; fixtures.clear(); cards.clear();
         reset();
-        bar("راهنما",this::help);
+        scanVisible=false;
+        bar("Help",this::help);
         LinearLayout c=card(16);
-        add(c,new Artwork(this,Artwork.TUBE),0,166);
-        TextView name=latin("PavoTube II 6C",23,WHITE,true);
-        name.setGravity(Gravity.CENTER);
-        add(c,name,6);
-        TextView label=latin("NANLITE    /    BLE  UART",11,GOLD,true);
-        label.setLetterSpacing(.13f); label.setGravity(Gravity.CENTER);
-        add(c,label,3);
-        add(c,center("کنترل شدت و دمای رنگ با بلوتوث گوشی",14,MUTED,false),13);
-        add(page,c,14);
+        TextView label=center("BLUETOOTH   /   LIGHTING",11,GOLD,true);
+        label.setLetterSpacing(.15f);
+        add(c,label,4);
+        add(c,new Artwork(this,Artwork.RIG),8,169);
+        add(c,center("Light control",26,WHITE,true),2);
+        add(c,center("Find nearby fixtures and adjust compatible lights in real time.",14,MUTED,false),5);
+        add(page,c,12);
         LinearLayout find=row();
         find.setGravity(Gravity.CENTER);
         find.setBackground(press(GOLD,16,0));
         find.setFocusable(true);
-        find.setClickable(true);
-        find.setContentDescription("جست‌وجوی نور");
+        find.setContentDescription("Scan for lights");
         cell(find,new Artwork(this,Artwork.BT),23,26,0);
-        cell(find,center("جست‌وجوی نور",16,BG,true),WRAP,WRAP,8);
+        cell(find,center("Scan for lights",16,BG,true),WRAP,WRAP,8);
         find.setOnClickListener(v->startSearch());
-        add(page,find,19,56);
-        add(page,button("امتحان با چراغ مجازی",LIGHT,this::simulate),10);
-        add(page,center("پیش از جست‌وجو، چراغ را روشن کن و اتصال آن به برنامه‌های دیگر را ببند.",13,MUTED,false),16);
-        add(page,link("گزارش اتصال",this::report),6);
+        add(page,find,18,56);
+        add(page,button("Try demo lights",LIGHT,this::chooseDemo),10);
+        add(page,center("Power on your fixtures and disconnect other lighting apps before scanning.",13,MUTED,false),16);
+        add(page,link("Connection report",this::report),6);
+    }
+    private void chooseDemo() {
+        new AlertDialog.Builder(this).setTitle("Choose a virtual fixture")
+            .setItems(new String[]{"Key  /  Bi-color spot","Fill  /  Soft panel","Rim  /  LED tube","Daylight  /  Dimmer only"},
+                (d,i)->simulate(i)).setNegativeButton("Cancel",null).show();
     }
     private void help() {
-        dialog("راهنمای اتصال",
-                "۱. چراغ را روشن کن. بلوتوث چراغ و گوشی باید روشن باشد. اتصال NANLINK را قطع کن.\n\n"
-                +"۲. «جست‌وجوی نور» را بزن و مجوز دستگاه‌های نزدیک را بده. در اندروید ۸ تا ۱۱ مجوز مکان و روشن بودن مکان برای جست‌وجو لازم است.\n\n"
-                +"۳. نام چراغ ممکن است با NL دیده شود. اگر در فهرست نیست، همهٔ دستگاه‌ها را ببین. فقط چراغ خودت را انتخاب کن.\n\n"
-                +"۴. برای PavoTube II 6C پروفایل UART را امتحان کن. ابتدا فقط شدت خوانده می‌شود. بدون پاسخ معتبر، تغییری اعمال نمی‌شود.\n\n"
-                +"۵. برای مدل‌های دیگر «فقط بررسی» را بزن. برای چراغ‌های Mesh فعلاً فقط گزارش سازگاری داریم.\n\n"
-                +"برنامه مستقل و آزمایشی است. خروج از صفحهٔ کنترل یا رفتن برنامه به پس‌زمینه، اتصال و فید را متوقف می‌کند. روشنایی به مقدار قبلی برنمی‌گردد.\n\nنسخه ۰٫۱  •  بدون دسترسی به اینترنت");
+        dialog("Using LumaCue",
+                "Scan with Bluetooth on. Android 8–11 also requires Location. All advertising devices reported by Android are shown, including unnamed devices. Name matches are only hints.\n\n"
+                +"Choose your fixture. Inspect lists services without a control command. Connect checks for compatible channels. Mesh lights are inspection only.\n\n"
+                +"Live sends changes as you drag. Select a fade duration before dragging to start a timed fade on release. The white dot marks the last value reported by the light. Use CCT mode on the fixture for temperature control.\n\n"
+                +"Legacy SNL controls are send-only. Check output on the light. Leaving the app disconnects and stops further fade steps. Lights keep their last output.\n\nLumaCue 0.2.0  •  Experimental, offline");
     }
     private void dialog(String title,String message) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("باشه",null).show();
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK",null).show();
     }
     private void issue(String message) {
         release();
-        home=false;
         reset();
-        bar("خانه",this::landing);
-        section("وضعیت اتصال",message);
-        add(page,button("جست‌وجوی دوباره",GOLD,this::startSearch),24);
-        add(page,button("گزارش اتصال",LIGHT,this::report),10);
-        add(page,link("راهنمای اتصال",this::help),8);
+        bar("Home",this::landing);
+        section("Connection status",message);
+        if(!fixtures.isEmpty()) add(page,button("Back to devices",LIGHT,this::returnToList),18);
+        add(page,button("Scan again",GOLD,this::startSearch),24);
+        add(page,button("Connection report",LIGHT,this::report),10);
+        add(page,link("Connection help",this::help),8);
     }
     @Override public void trace(String line) {
         if (traces.size()>=160) traces.removeFirst();
         traces.add(line);
     }
     private void report() {
-        StringBuilder b=new StringBuilder("LumaCue 0.1.0 / Android API ").append(Build.VERSION.SDK_INT).append('\n');
-        if (traces.isEmpty()) b.append("هنوز ارتباطی ثبت نشده است.");
+        StringBuilder b=new StringBuilder("LumaCue 0.2.0 / Android API ").append(Build.VERSION.SDK_INT).append('\n');
+        if (traces.isEmpty()) b.append("No connection activity yet.");
         for(String t:traces) b.append(t).append('\n');
         String content=b.toString();
         TextView log=latin(content,12,WHITE,false);
@@ -102,17 +108,17 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
         log.setPadding(dp(18),dp(10),dp(18),dp(12));
         ScrollView sv=new ScrollView(this);
         sv.addView(log);
-        new AlertDialog.Builder(this).setTitle("گزارش اتصال").setView(sv)
-            .setPositiveButton("بستن",null).setNeutralButton("کپی گزارش",(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Connection report").setView(sv)
+            .setPositiveButton("Close",null).setNeutralButton("Copy report",(d,w)->{
                 ClipboardManager cm=getSystemService(ClipboardManager.class);
                 cm.setPrimaryClip(ClipData.newPlainText("LumaCue",content));
-                if (Build.VERSION.SDK_INT<33) toast("کپی شد");
+                if (Build.VERSION.SDK_INT<33) toast("Copied");
             }).show();
     }
     private void release() {
         home=false;
         stopScan();
-        fixtures.clear();
+        scanVisible=false;
         if (session!=null) session.close();
         session=null;
         if (link!=null) link.close();
@@ -122,7 +128,7 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override public void onBackPressed() {
-        if (!home) landing(); else super.onBackPressed();
+        if (!home && !scanVisible && !fixtures.isEmpty()) returnToList(); else if (!home) landing(); else super.onBackPressed();
     }
     @Override protected void onStart() { super.onStart(); active=true; }
     @Override protected void onStop() {
@@ -151,43 +157,42 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
     }
     private void startSearch() {
         if(!active) return;
-        release();
         landing();
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
-            issue("بلوتوث کم‌مصرف روی این دستگاه در دسترس نیست. حالت چراغ مجازی همچنان کار می‌کند.");
+            issue("BLE is unavailable on this device. You can still try demo lights.");
             return;
         }
         if (!granted()) { requestPermissions(required(),10); return; }
         try {
             BluetoothManager manager=getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
-            if(adapter==null) { issue("بلوتوث روی این دستگاه در دسترس نیست."); return; }
+            if(adapter==null) { issue("Bluetooth is unavailable."); return; }
             if(!adapter.isEnabled()) { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),11); return; }
             if (Build.VERSION.SDK_INT<31) {
                 LocationManager m=getSystemService(LocationManager.class);
                 boolean on=Build.VERSION.SDK_INT>=28 ? m.isLocationEnabled()
                         : Settings.Secure.getInt(getContentResolver(),Settings.Secure.LOCATION_MODE,0)!=0;
                 if (!on) {
-                    new AlertDialog.Builder(this).setMessage("در این نسخهٔ اندروید، مکان گوشی برای جست‌وجوی بلوتوث باید روشن باشد. پس از فعال‌سازی، دوباره جست‌وجو کن.")
-                        .setPositiveButton("تنظیمات",(d,w)->startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
-                        .setNegativeButton("بستن",null).show();
+                    new AlertDialog.Builder(this).setMessage("Turn on Location to scan for BLE devices on this version of Android, then scan again.")
+                        .setPositiveButton("Settings",(d,w)->startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                        .setNegativeButton("Cancel",null).show();
                     return;
                 }
             }
             scanner=adapter.getBluetoothLeScanner();
-            if(scanner==null) { issue("جست‌وجوی بلوتوث فعلاً در دسترس نیست."); return; }
+            if(scanner==null) { issue("Bluetooth scanning is unavailable."); return; }
             scanPage();
         } catch (RuntimeException e) {
             trace("Scan error " + e.getClass().getSimpleName());
-            issue("مجوز بلوتوث و روشن بودن آن را بررسی کن.");
+            issue("Check Bluetooth permissions and try again.");
         }
     }
     @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants) {
         super.onRequestPermissionsResult(code,perms,grants);
         if(code!=10) return;
         if(granted()) main.post(this::startSearch);
-        else new AlertDialog.Builder(this).setMessage("برای پیدا کردن و کنترل چراغ، دسترسی بلوتوث لازم است. می‌توانی مجوزها را در تنظیمات برنامه فعال کنی.")
-            .setNegativeButton("بعداً",null).setPositiveButton("تنظیمات",(d,w)->startActivity(
+        else new AlertDialog.Builder(this).setMessage("Allow Bluetooth access in app settings to find and control lights.")
+            .setNegativeButton("Later",null).setPositiveButton("Settings",(d,w)->startActivity(
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())))).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
@@ -196,13 +201,14 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
     }
     private static final class Fixture {
         final BluetoothDevice device;
-        final String suffix;
+        final String suffix,key;
         String name="";
-        boolean likely, uart, mesh, connectable;
+        boolean uart, mesh, nw, connectable;
+        String hint(){ return Profiles.hint(name,uart,mesh,nw); }
         int rssi;
         Fixture(BluetoothDevice d) {
             device=d;
-            String address=d.getAddress();
+            String address=d.getAddress(); key=address;
             suffix=address.substring(Math.max(0,address.length()-5));
         }
         void update(ScanResult r) {
@@ -211,37 +217,63 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
             if(ad==null && name.isEmpty()) ad=device.getName();
             if(ad!=null) {
                 name=ad.replaceAll("[\\p{Cc}\\p{Cf}]","").trim();
-                String upper=name.toUpperCase(Locale.ROOT);
-                likely|=upper.matches(".*(NANLITE|NANLINK|NANGUANG|PAVO|NANLUX|FORZA|ALIEN|NL[ 0-9_-]).*");
             }
             if(record!=null && record.getServiceUuids()!=null) for(ParcelUuid id:record.getServiceUuids()) {
                 uart|=Pavo.SERVICE.equals(id.getUuid());
+                nw|=Profiles.SNL.equals(id.getUuid());
                 mesh|=Pavo.PROVISION.equals(id.getUuid())||Pavo.PROXY.equals(id.getUuid());
             }
             rssi=r.getRssi();
-            connectable=r.isConnectable();
+            connectable|=r.isConnectable();
         }
         String title() { return name.isEmpty()?"Unnamed BLE":name; }
     }
     private final Runnable redraw=()->{ if(scan!=null) drawResults(); };
-    private void scanPage() {
-        home=false; all=false;
-        traces.clear();
-        trace("Scan / BLE");
-        reset(); bar("خانه",this::landing);
-        section("نورهای نزدیک","نام چراغ ممکن است با NL شروع شود. اگر دستگاهت را نمی‌بینی، نمایش همه را بزن.");
-        scanStatus=text("",14,GOLD,true);
-        add(page,scanStatus,16);
+    private void returnToList() {
+        release();
+        listLayout();
+        drawResults();
+    }
+    private void listLayout(){
+        home=false;
+        scanVisible=true;
+        reset(); bar("Home",this::landing);
+        section("Nearby devices","All BLE devices are shown. Select only your own light.");
+        EditText search=new EditText(this);
+        search.setHint("Search name or address ending");
+        search.setSingleLine(true);
+        search.setTextColor(WHITE);
+        search.setHintTextColor(MUTED);
+        search.setTextSize(14);
+        search.setBackground(shape(CARD,14,RULE));
+        search.setPadding(dp(14),dp(10),dp(14),dp(10));
+        search.setText(query); search.setSelection(query.length());
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence x,int a,int b,int c){}
+            public void onTextChanged(CharSequence x,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable x){query=x.toString();drawResults();}
+        });
+        add(page,search,14,48);
+        scanStatus=text("",13,GOLD,true);
+        add(page,scanStatus,10);
         LinearLayout row=row();
-        filterButton=button("نمایش همه",LIGHT,()->{ all=!all; drawResults(); });
-        scanButton=button("توقف جست‌وجو",LIGHT,()->{
+        filterButton=button("",LIGHT,()->{ all=!all; drawResults(); });
+        scanButton=button("",LIGHT,()->{
             if(scan!=null){stopScan();drawResults();}else startSearch();
         });
         cell(row,filterButton,0,WRAP,0); cell(row,scanButton,0,WRAP,8);
-        add(page,row,12);
+        add(page,row,10);
+        cards.clear();
         results=column(0);
         add(page,results,8);
-        add(page,link("گزارش اتصال",this::report),12);
+        add(page,link("Connection report",this::report),12);
+    }
+    private void scanPage() {
+        all=true; query="";
+        traces.clear();
+        trace("Scan / BLE");
+        listLayout();
         scan=new ScanCallback(){
             @Override public void onScanResult(int type,ScanResult r) {
                 main.post(()->{ if(scan==this) found(r); });
@@ -253,7 +285,7 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
                 main.post(()->{
                     if(scan!=this) return;
                     trace("Scan failed / "+code);
-                    issue("جست‌وجو انجام نشد. ۳۰ ثانیه صبر کن و دوباره امتحان کن. کد "+fa(code));
+                    issue("Could not scan. Wait 30 seconds and try again. Error "+code);
                 });
             }
         };
@@ -269,36 +301,57 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
             String address=d.getAddress();
             Fixture f=fixtures.get(address);
             if(f==null) {
-                if(fixtures.size()>=160) return;
                 fixtures.put(address,f=new Fixture(d));
             }
             f.update(r);
             if(!redrawPending) { redrawPending=true; main.postDelayed(redraw,450); }
-        } catch(SecurityException e) { issue("مجوز بلوتوث را دوباره بررسی کن."); }
+        } catch(SecurityException e) { issue("Check Bluetooth permissions."); }
     }
     private void drawResults() {
         redrawPending=false;
         boolean running=scan!=null;
-        results.removeAllViews();
-        filterButton.setText(all?"فقط گزینه‌های محتمل":"نمایش همه ("+fa(fixtures.size())+")");
-        scanButton.setText(running?"توقف جست‌وجو":"جست‌وجوی دوباره");
-        int count=0;
+        filterButton.setText(all?"Likely lights only":"Show all BLE");
+        scanButton.setText(running?"Stop scan":"Scan again");
+        String q=query.toLowerCase(Locale.ROOT).trim();
+        ArrayList<Fixture> visible=new ArrayList<>();
         for(Fixture f:fixtures.values()) {
-            if(!all && !(f.likely||f.uart||f.mesh)) continue;
-            count++;
-            LinearLayout box=column(14);
-            box.setBackground(press(CARD,17,RULE));
-            TextView label=latin(f.title(),16,WHITE,true);
-            label.setMaxLines(2);
-            add(box,label,0);
-            String kind=f.uart?"UART":f.mesh?"Mesh":f.likely?"Light ?":"BLE";
-            add(box,latin(kind+"    /    "+f.rssi+" dBm    /    …"+f.suffix,13,MUTED,false),5);
-            add(box,text(f.connectable?"انتخاب دستگاه":"اتصال در دسترس نیست",13,f.connectable?GOLD:MUTED,true),6);
-            if(f.connectable) { box.setFocusable(true); box.setOnClickListener(v->select(f)); }
-            add(results,box,8);
+            if(!all && f.hint().isEmpty())continue;
+            if((f.title()+" "+f.suffix+" "+f.hint()).toLowerCase(Locale.ROOT).contains(q)
+                    || f.suffix.replace(":","").toLowerCase(Locale.ROOT).contains(q))visible.add(f);
         }
-        scanStatus.setText((running?"در حال جست‌وجو…     ":"پایان جست‌وجو     ")+fa(count)+" دستگاه در فهرست");
-        if(count==0) add(results,center(running?"گوشی را به چراغ نزدیک کن.":"چیزی پیدا نشد. روشن بودن بلوتوث چراغ و قطع بودن اتصال قبلی را بررسی کن.",14,MUTED,false),28);
+        // Stable ordering while scanning prevents nearby devices swapping places during a tap.
+        visible.sort(Comparator.comparingInt(f->f.uart?0:!f.hint().isEmpty()?1:2));
+        int pos=0;
+        for(Fixture f:visible) {
+            LinearLayout box=cards.get(f.key);
+            if(box==null){
+                box=column(14);
+                cards.put(f.key,box);
+                box.setBackground(press(CARD,17,RULE));
+                TextView label=latin("",16,WHITE,true);
+                label.setMaxLines(2);
+                add(box,label,0);
+                add(box,latin("",13,MUTED,false),4);
+                add(box,latin("",13,GOLD,true),5);
+                box.setOnClickListener(v->select(f));
+            }
+            ((TextView)box.getChildAt(0)).setText(f.title());
+            ((TextView)box.getChildAt(1)).setText(f.rssi+" dBm     /     …"+f.suffix);
+            String kind=f.hint().isEmpty()?"Other BLE":f.hint();
+            ((TextView)box.getChildAt(2)).setText(kind+(f.connectable?"   ›":"   ·   Broadcast only"));
+            box.setEnabled(f.connectable);
+            box.setFocusable(f.connectable);
+            box.setAlpha(f.connectable?1:.64f);
+            if(results.getChildAt(pos)!=box) {
+                if(box.getParent()!=null) results.removeView(box);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,WRAP);
+                lp.topMargin=dp(8); results.addView(box,pos,lp);
+            }
+            pos++;
+        }
+        if(results.getChildCount()>pos)results.removeViews(pos,results.getChildCount()-pos);
+        scanStatus.setText((running?"Scanning…":"Scan stopped")+"    /    "+pos+" of "+fixtures.size()+" devices");
+        if(pos==0) add(results,center(running?"Move close to your light.":"No matches. Check the filter, turn on Bluetooth and scan again.",14,MUTED,false),24);
     }
     private void stopScan() {
         main.removeCallbacks(redraw);
@@ -313,31 +366,39 @@ public final class MainActivity extends Ui implements UartLink.Events, ControlSe
     }
     private void select(Fixture f) {
         stopScan(); drawResults();
+        String detail=Profiles.legacy(f.name)?
+                "Legacy SNL candidate. Changes send immediately without readback. Confirm the model and watch the light.":
+                "Connect checks for a compatible control profile. The live slider sends changes immediately. Inspect only lists Bluetooth services.";
         new AlertDialog.Builder(this).setTitle(f.title()+"   …"+f.suffix)
-                .setMessage("فقط چراغ خودت را انتخاب کن. اگر مدل چراغ PavoTube II 6C است، برای خواندن شدت «اتصال 6C» را بزن. برای مدل‌های دیگر، «فقط بررسی» فهرست سرویس‌ها را بدون ارسال فرمان می‌خواند.")
-                .setPositiveButton("اتصال 6C",(d,w)->connect(f,false))
-                .setNeutralButton("فقط بررسی",(d,w)->connect(f,true))
-                .setNegativeButton("لغو",null).show();
+                .setMessage(detail)
+                .setPositiveButton("Connect",(d,w)->connect(f,false))
+                .setNeutralButton("Inspect",(d,w)->connect(f,true))
+                .setNegativeButton("Cancel",null).show();
     }
     private void connect(Fixture f,boolean inspect) {
         if(!active) return;
         release();
-        trace(inspect?"Inspect only":"PavoTube II 6C / UART");
-        progress("در حال اتصال به دستگاه…");
-        link=new UartLink(main,this,inspect);
+        selected=f.title()+"  ·  "+f.suffix;
+        trace((inspect?"Inspect":"Connect")+" / "+(f.hint().isEmpty()?"BLE":f.hint())+" / "+f.rssi+" dBm");
+        progress("Connecting to "+f.title()+"…");
+        link=new UartLink(main,this,inspect,Profiles.legacy(f.name));
         link.open(this,f.device);
     }
-    private void simulate() {
+    private void simulate(int kind) {
         release();
         traces.clear();
         trace("SIMULATION / local only");
-        fakeDim=42; fakeCct=4400; demo=true;
+        demoKind=kind;
+        selected=new String[]{"Key · Bi-color spot","Fill · Soft panel","Rim · LED tube","Daylight · Spot"}[kind];
+        fakeDim=new int[]{42,26,65,57}[kind];
+        fakeCct=new int[]{4400,5600,3200,5600}[kind];
+        demo=true;
         available();
     }
     @Override public void available() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        session=new ControlSession(this,(int)(now()%255));
-        console=new Console(this,session,demo,this::landing,this::report);
+        session=new ControlSession(this,(int)(now()%255),!demo && link.sendOnly());
+        console=new Console(this,session,demo,selected,demo && demoKind==3,this::onBackPressed,this::report);
         session.read(Pavo.DIM);
     }
     @Override public void ended(String message) { trace(message); issue(message); }

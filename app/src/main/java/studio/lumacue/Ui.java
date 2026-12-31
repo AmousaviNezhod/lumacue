@@ -17,17 +17,11 @@ abstract class Ui extends Activity {
     LinearLayout page;
 
     int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
-    static String fa(int n) {
-        String s=Integer.toString(n);
-        StringBuilder out=new StringBuilder();
-        for(char c:s.toCharArray()) out.append(c>='0'&&c<='9' ? (char)('۰'+c-'0') : c);
-        return out.toString();
-    }
     void install() {
         scroll=new ScrollView(this);
         scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
-        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         if (Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
             scroll.setOnApplyWindowInsetsListener((v,insets)->{
@@ -49,7 +43,7 @@ abstract class Ui extends Activity {
     LinearLayout column(int padding) {
         LinearLayout l=new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         l.setPadding(dp(padding),dp(padding),dp(padding),dp(padding));
         return l;
     }
@@ -90,10 +84,10 @@ abstract class Ui extends Activity {
         TextView t=new TextView(this);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTextDirection(View.TEXT_DIRECTION_RTL);
-        t.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        t.setTextDirection(View.TEXT_DIRECTION_LTR);
+        t.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
         t.setLineSpacing(dp(2),1.04f);
-        t.setTextLocale(new Locale("fa"));
+        t.setTextLocale(Locale.US);
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
         t.setText(value);
         return t;
@@ -152,13 +146,13 @@ abstract class Ui extends Activity {
     }
     public void progress(String message) {
         reset();
-        bar("بازگشت",this::onBackPressed);
+        bar("Back",this::onBackPressed);
         LinearLayout c=card(22);
         ProgressBar ring=new ProgressBar(this);
         add(c,ring,12,42);
         add(c,center(message,16,WHITE,true),20);
         add(page,c,24);
-        add(page,button("انصراف",LIGHT,this::onBackPressed),14);
+        add(page,button("Cancel",LIGHT,this::onBackPressed),14);
     }
     void toast(String message) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show(); }
 }

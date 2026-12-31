@@ -16,7 +16,7 @@ work=$(mktemp -d "$root/build/stage.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{classes,dex,src}
 "$bt/aapt2" compile --dir "$src/res" -o "$work/res.zip"
-sed 's/<manifest /<manifest package="studio.lumacue" android:versionCode="1" android:versionName="0.1.0" /' "$src/AndroidManifest.xml" >"$work/AndroidManifest.xml"
+sed 's/<manifest /<manifest package="studio.lumacue" android:versionCode="2" android:versionName="0.2.0" /' "$src/AndroidManifest.xml" >"$work/AndroidManifest.xml"
 "$bt/aapt2" link -I "$lib" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk" --min-sdk-version 26 --target-sdk-version 35 --java "$work/src" "$work/res.zip"
 java com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$lib:$bt/core-lambda-stubs.jar" -d "$work/classes" "$src"/java/studio/lumacue/*.java "$work"/src/studio/lumacue/R.java
 "$bt/d8" --min-api 26 --lib "$lib" --output "$work/dex" "$work"/classes/studio/lumacue/*.class

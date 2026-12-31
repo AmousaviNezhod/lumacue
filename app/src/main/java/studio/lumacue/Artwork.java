@@ -6,9 +6,10 @@ import android.view.View;
 
 /** Resolution-independent lamp, wordmark symbol and dimmer scales. */
 final class Artwork extends View {
-    static final int MARK = 0, TUBE = 1, METER = 2, BT = 3;
+    static final int MARK = 0, RIG = 1, METER = 2, BT = 3;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int kind;
+    int low=0, high=100;
     int goal = 40, actual = -1;
     boolean cct;
     Artwork(Context ctx, int type) {
@@ -28,7 +29,7 @@ final class Artwork extends View {
         p.setShader(null);
         p.setColor(color);
     }
-    private float fraction(int v) { return cct ? (v-2700)/4800f : v/100f; }
+    private float fraction(int v) { return (v-low)/(float)(high-low); }
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         float w=getWidth(), h=getHeight();
@@ -50,7 +51,7 @@ final class Artwork extends View {
                 path.lineTo(-1,-13); path.lineTo(7,-6); path.lineTo(-9,7);
                 c.drawPath(path,p);
             }
-        } else if (kind==TUBE) {
+        } else if (kind==RIG) {
             float scale=Math.min(w/315,h/166);
             c.scale(scale,scale);
             stroke(.55f,0x10ffffff);
@@ -61,29 +62,43 @@ final class Artwork extends View {
                 c.drawLine(i*140-3,j*60,i*140+3,j*60,p);
                 c.drawLine(i*140,j*60-3,i*140,j*60+3,p);
             }
-            c.rotate(-17);
-            for (int r=92;r>=16;r-=2) {
-                fill(Color.argb((int)(1+10*Math.pow(1-r/100f,2)),255,161,49));
-                c.drawRoundRect(-86-r*.48f,-r*.78f,86+r*.48f,r*.78f,r*.66f,r*.66f,p);
+            // A soft panel, Fresnel head and a vertical tube.
+            for(int i=0;i<3;i++){
+                c.save();
+                c.translate(new int[]{-91,9,106}[i],i==0?-1:0);
+                int color=new int[]{0xffa4d5ff,0xffffbf58,0xffff8345}[i];
+                int r=i==1?85:63;
+                fill(0xffffffff);
+                p.setShader(new RadialGradient(0,-6,r,new int[]{color,(color&0xffffff)|0x48000000,0x00191c22},null,Shader.TileMode.CLAMP));
+                c.drawCircle(0,-6,r,p);
+                stroke(3,0xff818491);
+                c.drawLine(0,29,0,64,p);
+                c.drawLine(-10,64,10,64,p);
+                stroke(2,0xffb4b8bd);
+                if(i==0){
+                    c.drawRoundRect(-39,-17,39,29,8,8,p);
+                    fill(0xff303745); c.drawRoundRect(-35,-43,35,13,6,6,p);
+                    fill(color);
+                    p.setShader(new LinearGradient(-30,-35,26,13,0xffedf9ff,color,Shader.TileMode.CLAMP));
+                    c.drawRoundRect(-31,-39,31,9,3,3,p);
+                    stroke(.65f,0x32004d77);
+                    for(int t=-25;t<31;t+=6)c.drawLine(t,-39,t,9,p);
+                    for(int t=-33;t<8;t+=6)c.drawLine(-31,t,31,t,p);
+                }else if(i==1){
+                    c.drawRoundRect(-46,-17,46,39,11,11,p);
+                    fill(0xff23242a); c.drawCircle(0,-12,43,p);
+                    stroke(2,0xff686969);c.drawCircle(0,-12,41,p);
+                    fill(color);p.setShader(new RadialGradient(0,-12,36,0xffffffe9,color,Shader.TileMode.CLAMP));
+                    c.drawCircle(0,-12,35,p);
+                    stroke(1,0x55ff9c23);
+                    for(int t=8;t<35;t+=5)c.drawCircle(0,-12,t,p);
+                }else{
+                    fill(0xff393c47);c.drawRoundRect(-9,-66,9,45,4,4,p);
+                    fill(color);p.setShader(new LinearGradient(-8,0,9,0,new int[]{color,0xfffff4d7,color},null,Shader.TileMode.CLAMP));
+                    c.drawRoundRect(-8,-55,8,34,3,3,p);
+                }
+                c.restore();
             }
-            fill(0xff17191e);
-            c.drawRoundRect(-123,-12,123,12,5,5,p);
-            p.setShader(new LinearGradient(0,-12,0,12,
-                    new int[]{0xff303030,0xff505258,0xff22252a,0xff101114,0xff373b40},
-                    null,Shader.TileMode.CLAMP));
-            c.drawRoundRect(-121,-12,121,12,5,5,p);
-            fill(0xffffd168);
-            p.setShader(new LinearGradient(0,-11,0,11,
-                    new int[]{0xffffa72b,0xffffdc80,0xfffff8dd,0xfffff7cd,0xffffd267,0xffffa031},
-                    null,Shader.TileMode.CLAMP));
-            c.drawRoundRect(-99,-11,99,11,2,2,p);
-            stroke(1.3f,0xff141517);
-            for (int sign : new int[]{-1,1}) {
-                for (int i=0;i<4;i++) c.drawLine(sign*(110+i*2.7f),-10,sign*(110+i*2.7f),10,p);
-                c.drawLine(sign*102,-11,sign*102,11,p);
-            }
-            fill(0xff84e4be); c.drawCircle(-106,-3,1.3f,p);
-            stroke(1,0x62ffffff); c.drawLine(-97,-7,97,-7,p);
         } else {
             float s=Math.min(w/264,h/138);
             c.scale(s,s);

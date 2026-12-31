@@ -21,11 +21,11 @@ public class BluetoothGatt {
         modern=m; cccdWrites++;return true;
     }
     public int writeCharacteristic(BluetoothGattCharacteristic c,byte[] data,int writeType){
-        if(!modern) throw new AssertionError();
+        if(android.os.Build.VERSION.SDK_INT<33) throw new AssertionError();
         dest=c;type=writeType;sent.add(data);return 0;
     }
     public boolean writeCharacteristic(BluetoothGattCharacteristic c){
-        if(modern) throw new AssertionError();
+        if(android.os.Build.VERSION.SDK_INT>=33) throw new AssertionError();
         dest=c;type=c.type;sent.add(c.getValue());return true;
     }
 }

@@ -22,9 +22,10 @@ public class GattTest implements UartLink.Events {
     int ready, successes, received, errors;
     String lastError="";
     byte[] sample;
-    GattTest(boolean inspect){
+    GattTest(boolean inspect){this(inspect,false);}
+    GattTest(boolean inspect, boolean allowSnl){
         tx.descriptor=d;
-        link=new UartLink(handler,this,inspect);
+        link=new UartLink(handler,this,inspect,allowSnl);
         link.open(new Context(),device);
     }
     public void trace(String line){}
@@ -77,6 +78,16 @@ public class GattTest implements UartLink.Events {
             Build.VERSION.SDK_INT=api;
             new GattTest(false).roundTrip(true);
             new GattTest(false).roundTrip(false);
+            BluetoothGattCharacteristic dest=new BluetoothGattCharacteristic(Profiles.SNL_CONTROL,4);
+            BluetoothGattService profile=new BluetoothGattService(Profiles.SNL,dest);
+            GattTest unsupported=new GattTest(false);unsupported.setup(profile);unsupported.noCommands();
+            GattTest look=new GattTest(true,true);look.setup(profile);look.noCommands();
+            GattTest snl=new GattTest(false,true);snl.setup(profile);
+            expect(snl.ready==1 && snl.link.sendOnly() && snl.g.sent.isEmpty());
+            expect(!snl.link.send(Pavo.read(6,1)));
+            expect(snl.link.send(Profiles.snlFrame(Pavo.DIM,25)) && snl.g.dest==dest);
+            snl.link.onCharacteristicWrite(snl.g,dest,0);
+            expect(snl.successes==1);
             GattTest inspect=new GattTest(true);inspect.setup();inspect.noCommands();
             GattTest mesh=new GattTest(false);mesh.setup(new BluetoothGattService(Pavo.PROXY));mesh.noCommands();
             expect(mesh.lastError.contains("Mesh"));
