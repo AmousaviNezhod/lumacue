@@ -1,0 +1,32 @@
+name: Publish LumaCue 0.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.2.0.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify and publish the signed test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/ed37b60464950ef96233e4b671c98a9d240329f2" --jq .content | base64 -d > LumaCue-0.2.0.apk
+          echo '1955d85e5ad875f1688c3677af37edd4340b6a9f94f7fbbd3cff3abecf25194b  LumaCue-0.2.0.apk' | sha256sum -c -
+          cat > notes.md <<'END'
+          Experimental Android 8+ build. This APK uses the same test signing certificate as v0.1.0.
+
+          - English interface with four offline virtual fixtures under **Try demo lights**.
+          - Scan all nearby BLE devices reported by Android, including unnamed devices. Search, filter and inspect services.
+          - Live intensity and temperature on compatible fixtures. No Apply button. Choose a 2, 5 or 10 second intensity fade before releasing the slider on supported profiles.
+          - Legacy Nanlite UART requires a valid device reply. Selected NEEWER SNL models are send-only. Mesh-only fixtures support inspection. See the [compatibility notes](https://github.com/AmousaviNezhod/lumacue/blob/v0.2.0/README.md#compatibility).
+
+          One light per session. Tested with simulated devices. Physical light compatibility is unverified.
+
+          SHA-256 `1955d85e5ad875f1688c3677af37edd4340b6a9f94f7fbbd3cff3abecf25194b`
+          END
+          gh release create v0.2.0 LumaCue-0.2.0.apk --repo "$GITHUB_REPOSITORY" --target 5294abef59d22aa8a0ebcf6c8b40a3880507ac45 --title 'LumaCue 0.2.0' --prerelease --notes-file notes.md
